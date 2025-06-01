@@ -1,3 +1,4 @@
+
 // app/_layout.tsx
 import React, { useEffect } from 'react';
 import { Stack, SplashScreen } from 'expo-router';

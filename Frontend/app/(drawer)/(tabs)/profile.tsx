@@ -1,16 +1,16 @@
-/* -------------------------------------------------------------------------- */
-/*  screens/ProfileScreen.tsx                                                 */
-/* -------------------------------------------------------------------------- */
+/* screens/ProfileScreen.tsx - Version iPhone X */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   StyleSheet,
   ScrollView,
   RefreshControl,
-  Platform,
   ActivityIndicator,
   TouchableOpacity,
   KeyboardAvoidingView,
+  SafeAreaView,
+  StatusBar,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
@@ -48,9 +48,6 @@ import {
   CreditCard as Edit3,
 } from 'lucide-react-native';
 
-/* Prevent splash from hiding until fonts are ready (mobile) */
-if (Platform.OS !== 'web') SplashScreen.preventAutoHideAsync();
-
 /* -------------------------------------------------------------------------- */
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -66,7 +63,7 @@ export default function ProfileScreen() {
   });
   useEffect(() => {
     if (fontsLoaded || fontError) {
-      if (Platform.OS !== 'web') SplashScreen.hideAsync();
+      SplashScreen.hideAsync();
     }
   }, [fontsLoaded, fontError]);
 
@@ -106,23 +103,21 @@ export default function ProfileScreen() {
         height: u.height?.toString() ?? '',
         weight: u.weight?.toString() ?? '',
         birthday: u.birthday,
-        profileImage: u.profileImage, // filename only
+        profileImage: u.profileImage,
       };
       setUser(mapped);
-      setUserStore(u); // ← sync Zustand / Drawer
+      setUserStore(u);
     } catch (err) {
       console.error('fetchProfile', err);
       Toast.show({ type: 'error', text1: 'Failed to load profile' });
     }
   }, [token, setUserStore]);
 
-  /* first load + pull-to-refresh */
   const { refreshing, onRefresh } = useRefresh(fetchProfile);
   useEffect(() => {
     fetchProfile();
   }, [fetchProfile]);
 
-  /* ------------- Helpers --------------- */
   const niceDate = (iso: string) =>
     iso
       ? new Date(iso).toLocaleDateString(undefined, {
@@ -132,96 +127,82 @@ export default function ProfileScreen() {
         })
       : '';
 
-  /* ---------- Image picker ------------- */
+  /* ---------- Image picker - Corrigé pour iPhone X ----------- */
   const handleImagePick = async () => {
     try {
-      // 1️⃣ Request permission (iOS/Android)
-      const { status } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      // Vérification des permissions
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
         Toast.show({
           type: 'error',
-          text1: 'Permission required',
-          text2:
-            'Please allow access to your photos to update your profile picture.',
+          text1: 'Permission requise',
+          text2: 'Autorisez l\'accès à vos photos pour modifier votre profil',
         });
         return;
       }
 
-      // 2️⃣ Launch the image picker
+      // Lancement du sélecteur d'images
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.8,
+        allowsMultipleSelection: false, // Important pour iPhone X
       });
 
-      // 3️⃣ Handle cancellation (old & new API)
-      const cancelled = (result as any).cancelled || (result as any).canceled;
-      if (cancelled) return;
+      // Vérification de l'annulation
+      if (result.canceled) return;
 
       setImgLoad(true);
 
-      // 4️⃣ Extract the selected asset
-      const asset = (result as any).assets
-        ? (result as any).assets[0]
-        : { uri: (result as any).uri, fileName: '' };
+      // Extraction de l'image (nouvelle API Expo)
+      const asset = result.assets?.[0];
+      if (!asset) return;
 
-      const uri = asset.uri as string;
-      // derive filename
-      const rawName = asset.fileName || uri.split('/').pop() || 'photo.jpg';
-      const match = /\.(\w+)$/.exec(rawName);
-      const mimeType = match ? `image/${match[1]}` : 'image/jpeg';
-      const fileName = rawName.includes('.') ? rawName : `${rawName}.jpg`;
+      const uri = asset.uri;
+      const fileName = asset.fileName || uri.split('/').pop() || 'photo.jpg';
+      const mimeType = asset.mimeType || 'image/jpeg';
 
-      // 5️⃣ Build FormData differently for web vs native
+      // Préparation du FormData
       const fd = new FormData();
-      if (Platform.OS === 'web') {
-        // fetch the blob from the URI
-        const response = await fetch(uri);
-        const blob = await response.blob();
-        fd.append('profileImage', blob, fileName);
-      } else {
-        // native: use the expo asset URI directly
-        fd.append('profileImage', {
-          uri,
-          name: fileName,
-          type: mimeType,
-        } as any);
-      }
+      fd.append('profileImage', {
+        uri,
+        name: fileName,
+        type: mimeType,
+      } as any);
 
-      // 6️⃣ Upload to server
+      // Envoi au serveur
       const res = await uploadProfileImage(token, fd);
-
-      // 7️⃣ Update local state + store
       const newFileName = res.user.profileImage;
+      
+      // Mise à jour de l'état
       setUser((prev) => ({ ...prev, profileImage: newFileName }));
       setUserStore({ ...currentUser, profileImage: newFileName });
       updateUserData({ profileImage: newFileName });
 
-      Toast.show({ type: 'success', text1: 'Profile photo updated' });
+      Toast.show({ type: 'success', text1: 'Photo de profil mise à jour' });
     } catch (err: any) {
-      console.error('Image pick error:', err);
+      console.error('Erreur de sélection d\'image:', err);
       Toast.show({
         type: 'error',
-        text1: 'Upload failed',
-        text2: err.message || 'Unknown error',
+        text1: 'Échec du téléchargement',
+        text2: err.message || 'Erreur inconnue',
       });
     } finally {
       setImgLoad(false);
     }
   };
 
-  /* ------------- Save edits ------------ */
+  /* ------------- Sauvegarde des modifications ------------ */
   const handleSave = async () => {
     setSaving(true);
     try {
       const upd = await updateProfile(token, {
         fullName: formData.fullName.trim(),
         gender: formData.gender,
-        age: parseInt(formData.age, 10),
-        height: parseInt(formData.height, 10),
-        weight: parseInt(formData.weight, 10),
+        age: parseInt(formData.age, 10) || 0,
+        height: parseInt(formData.height, 10) || 0,
+        weight: parseInt(formData.weight, 10) || 0,
         birthday: formData.birthday,
       });
       const u = upd.user;
@@ -236,9 +217,13 @@ export default function ProfileScreen() {
       });
       setUserStore(u);
       setModal(false);
-      Toast.show({ type: 'success', text1: 'Profile updated' });
+      Toast.show({ type: 'success', text1: 'Profil mis à jour' });
     } catch (e: any) {
-      Toast.show({ type: 'error', text1: 'Update failed', text2: e.message });
+      Toast.show({ 
+        type: 'error', 
+        text1: 'Échec de la mise à jour', 
+        text2: e.message 
+      });
     } finally {
       setSaving(false);
     }
@@ -248,30 +233,42 @@ export default function ProfileScreen() {
 
   /* --------------------- UI --------------------- */
   return (
-    <View style={[styles.fill, { backgroundColor: isDark ? '#111' : '#fff' }]}>
+    <SafeAreaView style={[styles.fill, { backgroundColor: isDark ? '#000' : '#fff' }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      
       <LinearGradient
-        colors={isDark ? ['#000', '#111'] : ['#fff', '#fff']}
+        colors={isDark ? ['#000', '#111'] : ['#fff', '#f9fafb']}
         style={styles.bgGradient}
       />
 
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh}
+            tintColor={isDark ? "#fff" : "#6b7280"}
+          />
         }
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom + 120 },
+          { 
+            paddingBottom: insets.bottom + 100,
+            paddingTop: 6,
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ------------ top card ------------- */}
+        {/* ------------ Carte supérieure ------------- */}
         <Animatable.View
           animation="fadeInUp"
           duration={400}
           style={[
             styles.card,
-            { backgroundColor: isDark ? '#1f1f1f' : '#fff' },
+            { 
+              backgroundColor: isDark ? '#1c1c1e' : '#fff',
+              marginTop: insets.top > 20 ? 0 : 10,
+            },
           ]}
         >
           <TouchableOpacity onPress={handleImagePick} activeOpacity={0.85}>
@@ -279,7 +276,7 @@ export default function ProfileScreen() {
               size={120}
               image={getImageUrl(user.profileImage)}
               name={user.fullName}
-              placeholderColor={isDark ? '#27272a' : '#e5e7eb'}
+              placeholderColor={isDark ? '#2c2c2e' : '#f3f4f6'}
             />
             {isImgLoad && (
               <View style={styles.avatarOverlay} pointerEvents="none">
@@ -296,11 +293,11 @@ export default function ProfileScreen() {
             delay={150}
             style={[styles.nameText, { color: isDark ? '#fff' : '#1e293b' }]}
           >
-            {user.fullName || 'Unnamed User'}
+            {user.fullName || 'Utilisateur sans nom'}
           </Animatable.Text>
 
           <Button
-            title="Edit profile"
+            title="Modifier le profil"
             onPress={() => {
               setFormData(user);
               setModal(true);
@@ -311,27 +308,27 @@ export default function ProfileScreen() {
           />
         </Animatable.View>
 
-        {/* ------------ stats card ----------- */}
+        {/* ------------ Carte de statistiques ----------- */}
         <Animatable.View
           animation="fadeInUp"
           delay={100}
           duration={400}
           style={[
             styles.statsCard,
-            { backgroundColor: isDark ? '#1f1f1f' : '#fff' },
+            { backgroundColor: isDark ? '#1c1c1e' : '#fff' },
           ]}
         >
           {[
-            { label: 'Height', value: `${user.height || '--'} cm` },
-            { label: 'Weight', value: `${user.weight || '--'} kg` },
-            { label: 'Age', value: user.age || '--' },
+            { label: 'Taille', value: `${user.height || '--'} cm` },
+            { label: 'Poids', value: `${user.weight || '--'} kg` },
+            { label: 'Âge', value: user.age || '--' },
           ].map((it, i) => (
             <React.Fragment key={i}>
               {i > 0 && (
                 <View
                   style={[
                     styles.divider,
-                    { backgroundColor: isDark ? '#27272a' : '#e5e7eb' },
+                    { backgroundColor: isDark ? '#2c2c2e' : '#e5e7eb' },
                   ]}
                 />
               )}
@@ -351,7 +348,7 @@ export default function ProfileScreen() {
                   delay={300 + i * 50}
                   style={[
                     styles.statLabel,
-                    { color: isDark ? '#a1a1aa' : '#64748b' },
+                    { color: isDark ? '#aeaeb2' : '#64748b' },
                   ]}
                 >
                   {it.label}
@@ -361,14 +358,14 @@ export default function ProfileScreen() {
           ))}
         </Animatable.View>
 
-        {/* ----------- personal info --------- */}
+        {/* ----------- Informations personnelles --------- */}
         <Animatable.View
           animation="fadeInUp"
           delay={200}
           duration={400}
           style={[
             styles.detailCard,
-            { backgroundColor: isDark ? '#1f1f1f' : '#fff' },
+            { backgroundColor: isDark ? '#1c1c1e' : '#fff' },
           ]}
         >
           <Animatable.Text
@@ -379,37 +376,37 @@ export default function ProfileScreen() {
               { color: isDark ? '#fff' : '#1e293b' },
             ]}
           >
-            Personal information
+            Informations personnelles
           </Animatable.Text>
 
           {[
             {
               icon: UserIcon,
-              label: 'Full name',
+              label: 'Nom complet',
               value: user.fullName || '--',
             },
             {
               icon: user.gender === 'female' ? Venus : Mars,
-              label: 'Gender',
+              label: 'Genre',
               value: user.gender
                 ? user.gender === 'male'
-                  ? 'Male'
-                  : 'Female'
+                  ? 'Homme'
+                  : 'Femme'
                 : '--',
             },
             {
               icon: CakeIcon,
-              label: 'Birthday',
+              label: 'Date de naissance',
               value: niceDate(user.birthday) || '--',
             },
             {
               icon: Ruler,
-              label: 'Height',
+              label: 'Taille',
               value: user.height ? `${user.height} cm` : '--',
             },
             {
               icon: Weight,
-              label: 'Weight',
+              label: 'Poids',
               value: user.weight ? `${user.weight} kg` : '--',
             },
           ].map((it, i) => (
@@ -419,7 +416,7 @@ export default function ProfileScreen() {
               delay={300 + i * 50}
               style={[
                 styles.detailItem,
-                { backgroundColor: isDark ? '#2a2a2a' : '#f3f4f6' },
+                { backgroundColor: isDark ? '#2c2c2e' : '#f9fafb' },
               ]}
             >
               <it.icon size={20} color={isDark ? '#fff' : '#4C1D95'} />
@@ -429,7 +426,7 @@ export default function ProfileScreen() {
                   delay={350 + i * 50}
                   style={[
                     styles.detailLabel,
-                    { color: isDark ? '#a1a1aa' : '#64748b' },
+                    { color: isDark ? '#aeaeb2' : '#64748b' },
                   ]}
                 >
                   {it.label}
@@ -450,25 +447,35 @@ export default function ProfileScreen() {
         </Animatable.View>
       </ScrollView>
 
-      {/* ----------- edit modal ----------- */}
+      {/* ----------- Modal d'édition ----------- */}
       {modal && (
-        <View style={styles.modalOverlay}>
+        <View style={[
+          styles.modalOverlay, 
+          { paddingTop: insets.top, paddingBottom: insets.bottom }
+        ]}>
           <Animatable.View
             animation="fadeInUp"
             duration={300}
             style={[
               styles.modalContainer,
-              { backgroundColor: isDark ? '#1f1f1f' : '#fff' },
+              { 
+                backgroundColor: isDark ? '#1c1c1e' : '#fff',
+                maxHeight: '75%',
+              },
             ]}
           >
             <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              behavior="padding"
+              keyboardVerticalOffset={insets.top + 44}
             >
-              <ScrollView showsVerticalScrollIndicator={false}>
+              <ScrollView 
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingBottom: 20 }}
+              >
                 {[
                   {
                     key: 'fullName',
-                    placeholder: 'Full name',
+                    placeholder: 'Nom complet',
                     keyboard: 'default',
                     icon: (
                       <UserIcon size={18} color={isDark ? '#fff' : '#4C1D95'} />
@@ -476,7 +483,7 @@ export default function ProfileScreen() {
                   },
                   {
                     key: 'age',
-                    placeholder: 'Age',
+                    placeholder: 'Âge',
                     keyboard: 'numeric',
                     icon: (
                       <CakeIcon size={18} color={isDark ? '#fff' : '#4C1D95'} />
@@ -484,7 +491,7 @@ export default function ProfileScreen() {
                   },
                   {
                     key: 'height',
-                    placeholder: 'Height (cm)',
+                    placeholder: 'Taille (cm)',
                     keyboard: 'numeric',
                     icon: (
                       <Ruler size={18} color={isDark ? '#fff' : '#4C1D95'} />
@@ -492,7 +499,7 @@ export default function ProfileScreen() {
                   },
                   {
                     key: 'weight',
-                    placeholder: 'Weight (kg)',
+                    placeholder: 'Poids (kg)',
                     keyboard: 'numeric',
                     icon: (
                       <Weight size={18} color={isDark ? '#fff' : '#4C1D95'} />
@@ -517,7 +524,7 @@ export default function ProfileScreen() {
                   </Animatable.View>
                 ))}
 
-                {/* gender radio */}
+                {/* Boutons radio pour le genre */}
                 <Animatable.View
                   animation="fadeInUp"
                   delay={350}
@@ -535,6 +542,12 @@ export default function ProfileScreen() {
                         style={[
                           styles.genderBtn,
                           formData.gender === g && styles.genderBtnSelected,
+                          { 
+                            borderColor: isDark ? '#3a3a3c' : '#d1d5db',
+                            backgroundColor: formData.gender === g 
+                              ? '#4C1D95' 
+                              : 'transparent',
+                          }
                         ]}
                         onPress={() =>
                           setFormData((p) => ({ ...p, gender: g }))
@@ -543,12 +556,12 @@ export default function ProfileScreen() {
                         {g === 'male' ? (
                           <Mars
                             size={18}
-                            color={formData.gender === g ? '#fff' : '#4C1D95'}
+                            color={formData.gender === g ? '#fff' : (isDark ? '#fff' : '#4C1D95')}
                           />
                         ) : (
                           <Venus
                             size={18}
-                            color={formData.gender === g ? '#fff' : '#4C1D95'}
+                            color={formData.gender === g ? '#fff' : (isDark ? '#fff' : '#4C1D95')}
                           />
                         )}
                       </TouchableOpacity>
@@ -556,7 +569,7 @@ export default function ProfileScreen() {
                   </View>
                 </Animatable.View>
 
-                {/* birthday picker */}
+                {/* Sélecteur de date de naissance */}
                 <Animatable.View
                   animation="fadeInUp"
                   delay={400}
@@ -565,7 +578,10 @@ export default function ProfileScreen() {
                   <TouchableOpacity
                     style={[
                       styles.datePicker,
-                      { borderColor: isDark ? '#333' : '#e5e7eb' },
+                      { 
+                        borderColor: isDark ? '#3a3a3c' : '#e5e7eb',
+                        backgroundColor: isDark ? '#2c2c2e' : '#f9fafb',
+                      }
                     ]}
                     onPress={() => setShowDate(true)}
                   >
@@ -580,7 +596,7 @@ export default function ProfileScreen() {
                     >
                       {formData.birthday
                         ? niceDate(formData.birthday)
-                        : 'Select date'}
+                        : 'Sélectionner une date'}
                     </Animatable.Text>
                   </TouchableOpacity>
 
@@ -599,16 +615,17 @@ export default function ProfileScreen() {
                 </Animatable.View>
               </ScrollView>
 
-              {/* modal actions */}
+              {/* Actions du modal */}
               <View style={styles.modalActions}>
                 <Button
-                  title="Cancel"
+                  title="Annuler"
                   onPress={() => setModal(false)}
                   type="outline"
                   style={{ flex: 1, marginRight: 8 }}
+                  textStyle={{ color: isDark ? '#fff' : '#4C1D95' }}
                 />
                 <Button
-                  title="Save"
+                  title="Enregistrer"
                   loading={isSaving}
                   onPress={handleSave}
                   style={{ flex: 1, marginLeft: 8 }}
@@ -619,12 +636,12 @@ export default function ProfileScreen() {
         </View>
       )}
 
-      <Toast position="top" topOffset={insets.top + 50} />
-    </View>
+      <Toast position="top" topOffset={insets.top + 10} />
+    </SafeAreaView>
   );
 }
 
-/* -------------------------------- styles -------------------------------- */
+/* -------------------------------- Styles -------------------------------- */
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   bgGradient: { ...StyleSheet.absoluteFillObject },
@@ -633,18 +650,12 @@ const styles = StyleSheet.create({
   card: {
     alignItems: 'center',
     padding: 24,
-    borderRadius: 28,
+    borderRadius: 22,
     marginBottom: 16,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.15,
-        shadowRadius: 12,
-      },
-      android: { elevation: 8 },
-      web: { boxShadow: '0 4px 12px rgba(0,0,0,0.15)' },
-    }),
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
   },
   avatarOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -673,15 +684,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     padding: 22,
-    borderRadius: 28,
+    borderRadius: 22,
     marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
   },
-  divider: { width: 1, opacity: 0.15 },
+  divider: { width: 1, opacity: 0.2 },
   statItem: { flex: 1, alignItems: 'center' },
   statValue: { fontSize: 22, fontFamily: 'Inter-SemiBold' },
-  statLabel: { fontSize: 14, fontFamily: 'Inter-Regular' },
+  statLabel: { fontSize: 14, fontFamily: 'Inter-Regular', marginTop: 4 },
 
-  detailCard: { padding: 24, borderRadius: 28, gap: 12 },
+  detailCard: { 
+    padding: 24, 
+    borderRadius: 22, 
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+  },
   sectionTitle: {
     fontSize: 20,
     fontFamily: 'Inter-SemiBold',
@@ -690,32 +713,30 @@ const styles = StyleSheet.create({
   detailItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
-    borderRadius: 18,
+    padding: 16,
+    borderRadius: 16,
   },
   detailLabel: { fontSize: 13, fontFamily: 'Inter-Regular' },
-  detailValue: { fontSize: 16, fontFamily: 'Inter-SemiBold' },
+  detailValue: { fontSize: 16, fontFamily: 'Inter-SemiBold', marginTop: 4 },
 
   modalOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.6)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalContainer: {
-    width: '92%',
-    maxHeight: '85%',
+    width: '86%',
     padding: 24,
-    borderRadius: 28,
+    borderRadius: 22,
   },
   inputWrapper: { marginBottom: 16 },
   genderBtn: {
     flex: 1,
     marginHorizontal: 6,
     borderWidth: 1,
-    borderColor: '#4C1D95',
-    padding: 10,
-    borderRadius: 12,
+    padding: 12,
+    borderRadius: 14,
     alignItems: 'center',
   },
   genderBtnSelected: { backgroundColor: '#4C1D95' },
@@ -723,9 +744,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 14,
+    padding: 16,
   },
-  datePickerText: { marginLeft: 8, fontFamily: 'Inter-Regular' },
-  modalActions: { flexDirection: 'row', marginTop: 16 },
+  datePickerText: { 
+    marginLeft: 12, 
+    fontFamily: 'Inter-Regular',
+    fontSize: 16,
+  },
+  modalActions: { 
+    flexDirection: 'row', 
+    marginTop: 16,
+    paddingTop: 8,
+  },
 });

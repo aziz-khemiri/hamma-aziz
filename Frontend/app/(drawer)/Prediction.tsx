@@ -1,5 +1,4 @@
-// PredictionsScreen.tsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -11,7 +10,7 @@ import {
 } from 'react-native';
 import { Text, Button, TextInput, Surface } from 'react-native-paper';
 import {
-  Activity,
+  Activity as ActivityIcon,
   Heart,
   Droplet,
   Thermometer,
@@ -26,6 +25,7 @@ import {
 import { useTheme as useAppTheme } from '@/context/ThemeContext';
 import Header from '@/components/ui/Header';
 import { predictDiabetes, predictBloodPressure } from '@/services/health';
+import { useAppStore } from '@/store';
 
 interface PredictionResult {
   prediction: string;
@@ -36,6 +36,7 @@ interface PredictionResult {
 export default function PredictionsScreen() {
   const { actualTheme } = useAppTheme();
   const isDark = actualTheme === 'dark';
+  const { user } = useAppStore();
 
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'diabetes' | 'bp'>('diabetes');
@@ -50,12 +51,23 @@ export default function PredictionsScreen() {
     bmi: '',
     diabetes_pedigree: '',
     age: '',
+    user_id: user?._id || '',
   });
+  
   const [bpForm, setBpForm] = useState({
     age: '',
     systolic_pressure: '',
     diastolic_pressure: '',
+    user_id: user?._id || '',
   });
+
+  // Synchroniser l'ID utilisateur lors des changements
+  useEffect(() => {
+    if (user?._id) {
+      setDiabetesForm(prev => ({ ...prev, user_id: user._id }));
+      setBpForm(prev => ({ ...prev, user_id: user._id }));
+    }
+  }, [user]);
 
   const handlePredict = async () => {
     setLoading(true);
@@ -63,20 +75,22 @@ export default function PredictionsScreen() {
       let res: PredictionResult;
       if (activeTab === 'diabetes') {
         res = await predictDiabetes({
-          pregnancies: parseInt(diabetesForm.pregnancies),
-          glucose: parseInt(diabetesForm.glucose),
-          blood_pressure: parseInt(diabetesForm.blood_pressure),
-          skin_thickness: parseInt(diabetesForm.skin_thickness),
-          insulin: parseInt(diabetesForm.insulin),
-          bmi: parseFloat(diabetesForm.bmi),
-          diabetes_pedigree: parseFloat(diabetesForm.diabetes_pedigree),
-          age: parseInt(diabetesForm.age),
+          pregnancies: parseInt(diabetesForm.pregnancies) || 0,
+          glucose: parseInt(diabetesForm.glucose) || 0,
+          blood_pressure: parseInt(diabetesForm.blood_pressure) || 0,
+          skin_thickness: parseInt(diabetesForm.skin_thickness) || 0,
+          insulin: parseInt(diabetesForm.insulin) || 0,
+          bmi: parseFloat(diabetesForm.bmi) || 0,
+          diabetes_pedigree: parseFloat(diabetesForm.diabetes_pedigree) || 0,
+          age: parseInt(diabetesForm.age) || 0,
+          user_id: diabetesForm.user_id,
         });
       } else {
         res = await predictBloodPressure({
-          age: parseInt(bpForm.age),
-          systolic_pressure: parseInt(bpForm.systolic_pressure),
-          diastolic_pressure: parseInt(bpForm.diastolic_pressure),
+          age: parseInt(bpForm.age) || 0,
+          systolic_pressure: parseInt(bpForm.systolic_pressure) || 0,
+          diastolic_pressure: parseInt(bpForm.diastolic_pressure) || 0,
+          user_id: bpForm.user_id,
         });
       }
       setResult(res);
@@ -138,7 +152,7 @@ export default function PredictionsScreen() {
               setResult(null);
             }}
           >
-            <Activity
+            <ActivityIcon
               size={20}
               color={
                 activeTab === 'diabetes' ? '#fff' : isDark ? '#fff' : '#6D28D9'
@@ -224,8 +238,8 @@ export default function PredictionsScreen() {
           {activeTab === 'diabetes' ? (
             <View style={styles.grid}>
               {[
-                { key: 'age', label: 'Age', Icon: Activity },
-                { key: 'pregnancies', label: 'Pregnancies', Icon: Activity },
+                { key: 'age', label: 'Age', Icon: ActivityIcon },
+                { key: 'pregnancies', label: 'Pregnancies', Icon: ActivityIcon },
                 { key: 'glucose', label: 'Glucose', Icon: Droplet },
                 { key: 'blood_pressure', label: 'BP', Icon: Thermometer },
                 { key: 'skin_thickness', label: 'Skin Thk', Icon: Ruler },
@@ -273,7 +287,7 @@ export default function PredictionsScreen() {
           ) : (
             <View style={styles.grid}>
               {[
-                { key: 'age', label: 'Age', Icon: Activity },
+                { key: 'age', label: 'Age', Icon: ActivityIcon },
                 {
                   key: 'systolic_pressure',
                   label: 'Systolic',

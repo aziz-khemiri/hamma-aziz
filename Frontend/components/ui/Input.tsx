@@ -1,16 +1,22 @@
-import React, { useState } from 'react';
-import { StyleSheet, View, TextInput, Text, TouchableOpacity } from 'react-native';
+import React, { useState, ReactNode } from 'react';
+import {
+  StyleSheet,
+  View,
+  TextInput,
+  Text,
+  TouchableOpacity,
+  TextInputProps,
+} from 'react-native';
 import { Eye, EyeOff, AlertCircle } from 'lucide-react-native';
 import { useTheme } from '@/context/ThemeContext';
 
-interface InputProps {
+interface InputProps extends TextInputProps {
   label?: string;
+  leftIcon?: ReactNode;
   placeholder?: string;
   value: string;
   onChangeText: (text: string) => void;
   secureTextEntry?: boolean;
-  keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad';
-  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   error?: string;
   multiline?: boolean;
   numberOfLines?: number;
@@ -29,6 +35,8 @@ export default function Input({
   multiline = false,
   numberOfLines = 1,
   style,
+  leftIcon,
+  ...rest
 }: InputProps) {
   const [hidePassword, setHidePassword] = useState(secureTextEntry);
   const { actualTheme } = useTheme();
@@ -37,16 +45,11 @@ export default function Input({
   return (
     <View style={[styles.container, style]}>
       {label && (
-        <Text
-          style={[
-            styles.label,
-            { color: isDark ? '#ddd' : '#333' },
-          ]}
-        >
+        <Text style={[styles.label, { color: isDark ? '#ddd' : '#333' }]}>
           {label}
         </Text>
       )}
-      
+
       <View
         style={[
           styles.inputContainer,
@@ -57,6 +60,8 @@ export default function Input({
           multiline && styles.multilineContainer,
         ]}
       >
+        {leftIcon && <View style={styles.leftIcon}>{leftIcon}</View>}
+
         <TextInput
           style={[
             styles.input,
@@ -74,8 +79,9 @@ export default function Input({
           autoCapitalize={autoCapitalize}
           multiline={multiline}
           numberOfLines={multiline ? numberOfLines : 1}
+          {...rest}
         />
-        
+
         {secureTextEntry && (
           <TouchableOpacity
             style={styles.eyeButton}
@@ -89,7 +95,7 @@ export default function Input({
           </TouchableOpacity>
         )}
       </View>
-      
+
       {error && (
         <View style={styles.errorContainer}>
           <AlertCircle size={16} color="#DC2626" />
@@ -115,6 +121,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 8,
     overflow: 'hidden',
+  },
+  leftIcon: {
+    paddingLeft: 12,
+    paddingRight: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   input: {
     flex: 1,

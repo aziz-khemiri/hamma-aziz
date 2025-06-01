@@ -1,4 +1,4 @@
-// screens/HomeScreen.tsx
+  // screens/HomeScreen.tsx
 
 import React, { useEffect, useState, useRef } from 'react';
 import {
