@@ -47,26 +47,28 @@
 
 ```
 📦 Sa7ti/
-├── frontend/           # React Native Expo app
-├── backend/            # Node.js + Express backend with MongoDB
-├── backend-ai/         # FastAPI AI service (health predictions, plans)
+├── Frontend/           # React Native Expo app
+├── Backend/            # Node.js + Express backend with MongoDB
+├── Backend-AI/         # FastAPI AI service (health predictions, plans)
 ```
 
 ---
 
 ## ⚙️ Setup Instructions
 
+Run the three services in separate terminals from the repository root. Use your own local environment variables and test data. Never commit credentials or personal health information. This is an academic prototype, not a clinically validated diagnostic tool.
+
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/sa7ti-app.git
-cd sa7ti-app
+git clone https://github.com/aziz-khemiri/hamma-aziz.git
+cd hamma-aziz
 ```
 
 ### 2. Backend (Node.js + MongoDB)
 
 ```bash
-cd backend
+cd Backend
 npm install
 npm start
 ```
@@ -76,11 +78,11 @@ npm start
 ### 3. Backend AI (Python + FastAPI)
 
 ```bash
-cd backend-ai
+cd Backend-AI
 python -m venv venv
 source venv/bin/activate  # or .\venv\Scripts\activate on Windows
 pip install -r requirements.txt
-uvicorn main:app --reload
+uvicorn app.main:app --reload
 ```
 
 > ⚠️ Add your `.env` file for model paths or settings if needed.
@@ -88,7 +90,7 @@ uvicorn main:app --reload
 ### 4. Frontend (React Native Expo)
 
 ```bash
-cd frontend
+cd Frontend
 npm install
 npx expo start
 ```
@@ -132,7 +134,7 @@ npx expo start
 
 ## 📌 Environment Variables
 
-### `.env` in `backend/`
+### `.env` in `Backend/`
 
 ```
 MONGO_URI=your_mongodb_url
@@ -141,7 +143,7 @@ EMAIL_USER=your_email@gmail.com
 EMAIL_PASS=your_app_password
 ```
 
-### `.env` in `backend-ai/`
+### `.env` in `Backend-AI/`
 
 ```
 MODEL_PATH=./models/diabetes_model.pkl
